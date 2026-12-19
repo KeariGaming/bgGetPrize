@@ -27,7 +27,7 @@ async def run():
         print("Submitting Login...")
         await page.locator('button:has-text("Login")').last.click()
         
-        # Wait for Welfare Center to be visible as login confirmation
+        # Wait for login confirmation
         welfare_btn = page.locator('text=Welfare Center')
         await welfare_btn.wait_for(state="visible", timeout=10000)
 
@@ -37,30 +37,31 @@ async def run():
         
         # 3. Claim the Reward
         print("Waiting for Welfare Modal...")
-        # Small sleep to ensure modal animation completes
-        await page.wait_for_timeout(2000)
+        await page.wait_for_timeout(3000) # Ensure animation is finished
 
-        print("Looking for Claim Reward button...")
-        # Use a broader selector for the claim button text
-        claim_btn = page.get_by_text("Claim Reward", exact=False)
+        print("Checking Reward Status...")
         
-        try:
-            # Wait for button to be present in DOM
-            await claim_btn.wait_for(state="attached", timeout=10000)
-            
-            # Check if button is disabled (already claimed)
-            # We check the parent button element since the text is inside it
-            button_element = page.locator('button').filter(has_text="Claim Reward")
-            
-            if await button_element.is_disabled():
-                print("Status: Reward already claimed today.")
+        # Check if already claimed
+        claimed_text = page.get_by_text("Claimed", exact=True)
+        claim_btn = page.locator('button').filter(has_text="Claim Reward")
+
+        if await claimed_text.is_visible():
+            print("Status: Already claimed today.")
+        elif await claim_btn.is_visible():
+            if await claim_btn.is_disabled():
+                print("Status: Reward button visible but disabled (likely already claimed).")
             else:
-                await button_element.click()
+                await claim_btn.click()
                 print("Status: Reward claimed successfully!")
-        except Exception as e:
-            print(f"Status: Could not find or click the claim button. It may already be claimed or the modal failed to load. Error: {e}")
+        else:
+            # Final fallback check of all text in the modal
+            modal_content = await page.locator('.max-w-3xl').inner_text()
+            if "Claimed" in modal_content:
+                print("Status: Already claimed today (detected via modal text).")
+            else:
+                print("Status: Could not find Claim button or Claimed status.")
         
-        await page.wait_for_timeout(3000)
+        await page.wait_for_timeout(2000)
         await browser.close()
 
 if __name__ == "__main__":
