@@ -6,49 +6,53 @@ async def run():
     
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        # Use a real browser context
-        context = await browser.new_context(viewport={'width': 1280, 'height': 800})
+        # Use a common User-Agent to avoid bot detection
+        context = await browser.new_context(
+            viewport={'width': 1280, 'height': 800},
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
+        )
         page = await context.new_page()
 
         print("Navigating to store...")
-        await page.goto("https://store.blockmango.com/en", wait_until="networkidle")
+        await page.goto("https://store.blockmango.com/en", wait_until="domcontentloaded")
 
         # 1. Login Process
         print("Opening Login Modal...")
-        await page.click('button:has-text("Login")')
+        # Target the top-right Login button
+        await page.locator('button:has-text("Login")').first.click()
         
         print(f"Entering User ID: {user_id}")
-        await page.fill('input[placeholder="Enter user id"]', user_id)
+        # Wait for the input to appear
+        user_input = page.locator('input[placeholder*="user id"]')
+        await user_input.wait_for(state="visible")
+        await user_input.fill(user_id)
         
-        # Click the Login button in the modal
-        await page.click('div[role="dialog"] button:has-text("Login")')
+        # Click the Login button inside the modal (it's often the second Login button on the page)
+        print("Submitting Login...")
+        await page.locator('button:has-text("Login")').last.click()
         
-        # Wait for login to complete
-        await page.wait_for_timeout(3000)
+        # Wait for login success (the Welfare Center button appearing is a good sign)
+        welfare_btn = page.locator('text=Welfare Center')
+        await welfare_btn.wait_for(state="visible", timeout=10000)
 
-        # 2. Navigate to Welfare Center
+        # 2. Open Welfare Center
         print("Opening Welfare Center...")
-        # Welfare Center is a div that acts like a button
-        await page.click('text=Welfare Center')
+        await welfare_btn.click()
         
         # 3. Claim the Reward
-        print("Clicking Claim Reward...")
-        # Wait for the modal and button to be visible/enabled
+        print("Looking for Claim Reward button...")
+        # The button is inside the welfare modal
         claim_btn = page.locator('button:has-text("Claim Reward")')
+        await claim_btn.wait_for(state="visible", timeout=5000)
         
-        try:
-            # Check if button is disabled (already claimed)
-            is_disabled = await claim_btn.is_disabled()
-            if is_disabled:
-                print("Status: Reward already claimed today.")
-            else:
-                await claim_btn.click()
-                print("Status: Reward claimed successfully!")
-        except Exception as e:
-            print(f"Could not click claim button: {e}")
+        if await claim_btn.is_disabled():
+            print("Status: Reward already claimed today.")
+        else:
+            await claim_btn.click()
+            print("Status: Reward claimed successfully!")
         
-        # Give it a moment to finish
-        await page.wait_for_timeout(2000)
+        # Wait a moment for the claim animation/request to finish
+        await page.wait_for_timeout(3000)
         await browser.close()
 
 if __name__ == "__main__":
