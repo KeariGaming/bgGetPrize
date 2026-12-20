@@ -1,9 +1,8 @@
 name: Daily BlockMango Gift Claim
 
 on:
-  schedule:
-    # 7pm GMT-5 is 12am UTC
-    - cron: '0 0 * * *'
+  schedule:    
+    - cron: '0 6 * * *'
   workflow_dispatch: # Allows you to run it manually for testing
 
 jobs:
